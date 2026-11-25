@@ -329,12 +329,12 @@ export async function processUserTurn(opts: {
       }
       const result = wrap(raw || rawIn || '[screenshot]', nextSlots, bridged.intent, bridged.text)
       try {
-        ;(result as AgentTurnResult & { pathSelection?: unknown }).pathSelection = bridged.selection
+        (result as AgentTurnResult & { pathSelection?: unknown }).pathSelection = bridged.selection
         if (result.messages?.[1]?.answer) {
           const a = result.messages[1].answer as { evidence?: unknown[] }
           const eids = bridged.selection.evidence_ids || []
           if (eids.length) {
-            ;(a as { evidence?: unknown }).evidence = eids.map((id: string) => ({
+            (a as { evidence?: unknown }).evidence = eids.map((id: string) => ({
               kind: 'fact',
               id,
               title: id,
@@ -420,7 +420,7 @@ export async function processUserTurn(opts: {
             : '**Screen:** Portal Home. Counters look like 0 — not applied yet on this account. Login: https://portal.nelf.gov.ng/auth/login',
         )
       }
-      if (/cancel\s*(loan|application)|yes,?\s*cancel\s*loan|don\'?t\s*cancel/i.test(ocr)) {
+      if (/cancel\s*(loan|application)|yes,?\s*cancel\s*loan|don'?t\s*cancel/i.test(ocr)) {
         return wrap(
           raw || '[Screenshot uploaded]',
           opts.slots,
@@ -473,3 +473,169 @@ export async function processUserTurn(opts: {
         const hit = gate(u.normalized || raw, opts.slots, lastAsst, u.suggestedIntent)
         if (hit) return hit
       }
+      if (u.speechAct === 'expand' && u.suggestedIntent) {
+        const hit = gate(u.normalized || raw, opts.slots, lastAsst, u.suggestedIntent)
+        if (hit) return hit
+      }
+    } catch {
+      /* understanding must not break chat */
+    }
+  }
+
+  if (raw && /is\s+(the\s+)?(loan|application|nelfund|window).{0,40}open|application\s+open|nelfund\s+open|still\s*(dey\s*)?open|dem\s*don\s*close|is\s*it\s*open/i.test(raw)) {
+    return wrap(
+      raw,
+      opts.slots,
+      'current-information',
+      openWindowReply(),
+    )
+  }
+
+  if (raw && /no\s*result\s*found|select\s*institution|school\s*(no|not|never)\s*(dey|show|list|found)|my\s*school\s*is\s*not\s*(showing|on\s*the\s*list)/i.test(raw)) {
+    const portalHit = matchPortalKnowledge(raw)
+    if (portalHit) return wrap(raw, opts.slots, portalHit.intent as IntentId, portalHit.text)
+    const hit = gate(raw, opts.slots, lastAsst, 'school-not-found')
+    if (hit) return hit
+  }
+
+  if (raw && isOverviewAsk(raw)) {
+    return wrap(raw, opts.slots, 'what-is-nelfund', fullNelfundOverview())
+  }
+
+  const term = raw ? explainTerm(raw, lastAsst) : null
+  if (term) {
+    return wrap(raw, opts.slots, term.intent, term.text)
+  }
+
+  const portalHit = raw ? matchPortalKnowledge(raw) : null
+  if (portalHit) {
+    return wrap(raw, opts.slots, portalHit.intent as IntentId, portalHit.text)
+  }
+
+  if (raw && isMultiQuestion(raw)) {
+    const parts = splitMultiQuestions(raw)
+    const chunks: string[] = []
+    let primaryIntent: IntentId = (opts.slots?.intent as IntentId) || 'how-to-apply'
+    for (let i = 0; i < Math.min(parts.length, 3); i++) {
+      const part = parts[i]
+      const u = understandTurn(part, lastAsst, (opts.slots?.intent as IntentId) || null)
+      const intent = (u.suggestedIntent || classifyIntent(part).intent) as IntentId
+      if (i === 0) primaryIntent = intent
+      try {
+        const termHit = explainTerm(part, lastAsst)
+        if (termHit) {
+          chunks.push('**' + (i + 1) + '.** ' + termHit.text)
+          continue
+        }
+      } catch { /* */ }
+      const ph = matchPortalKnowledge(part)
+      if (ph) {
+        chunks.push('**' + (i + 1) + '.** ' + ph.text)
+        continue
+      }
+      try {
+        const pb = playbookAnswer(intent, { userText: part, lastAssistant: lastAsst })
+        if (pb) chunks.push('**' + (i + 1) + '.** ' + pb)
+        else chunks.push('**' + (i + 1) + '.** Open https://portal.nelf.gov.ng/ for: "' + part.slice(0, 80) + '"')
+      } catch {
+        chunks.push('**' + (i + 1) + '.** Check https://portal.nelf.gov.ng/ regarding: "' + part.slice(0, 80) + '"')
+      }
+    }
+    if (parts.length > 3) {
+      chunks.push('_(You asked ' + parts.length + ' things — I answered the first 3. Ask the rest one by one for more detail.)_')
+    }
+    if (chunks.length) {
+      return wrap(raw, opts.slots, primaryIntent, chunks.join('\n\n'))
+    }
+  }
+
+  if (
+    raw &&
+    /what\s*(should\s*i\s*do|next|first)|wetin\s*(next|i\s*go\s*do)|first\s*step|so\s*what(\s*now)?/i.test(raw)
+  ) {
+    const prior = (opts.slots?.intent as IntentId) || null
+    const intent = prior && prior !== 'unknown' ? prior : 'how-to-apply'
+    const hit = gate(raw, opts.slots, lastAsst, intent)
+    if (hit) return hit
+    return wrap(
+      raw,
+      opts.slots,
+      intent,
+      [
+        '**What to do next (typical order):**',
+        '',
+        '1. Log in: https://portal.nelf.gov.ng/auth/login',
+        '2. Finish **Profile** (NIN, JAMB, BVN, bank) if incomplete.',
+        '3. On **Home**, confirm your school session is open.',
+        '4. Apply: institutional fees and/or upkeep. Use **Raise a dispute** if the fee shown is wrong **before** Submit.',
+        '5. After submit: **☰ → Loans** — Pending is normal while processing.',
+        '',
+        'If blocked: campus NELFUND desk, then send a support message with a screenshot at https://nelfund.esupport.ng/create',
+      ].join('\n'),
+    )
+  }
+
+  if (raw) {
+    const journey: Array<[RegExp, IntentId]> = [
+      [/otp|whatsapp\s*(man|agent)|pay\s*(am\s*)?\d|scam/i, 'scam-safety'],
+      [/jamb|invalid\s*number/i, 'jamb-verification'],
+      [/school\s*(no|not|never)\s*(dey|show|list)|no\s*result\s*found/i, 'school-not-found'],
+      [/pending|money\s*never|disburse|disurment|how\s*far\s*(my\s*)?(loan|money)/i, 'pending-application'],
+      [/dem\s*don\s*close|still\s*(dey\s*)?open|application\s*(open|close)/i, 'current-information'],
+      [/upkeep|school\s*fees?|institutional|who\s*(go|will)\s*pay/i, 'upkeep-vs-fees'],
+      [/how\s*(do\s*i|to|i\s*go)\s*(log\s*in|login)|forgot\s*(password|email)|email\s*already/i, 'portal-login'],
+      [/how\s*(do\s*i|to|i\s*go)\s*apply|where\s*(do\s*i\s*)?apply/i, 'how-to-apply'],
+      [/repay|after\s*nysc/i, 'repayment'],
+      [/eligib|who\s*can\s*apply/i, 'eligibility'],
+      [/cancel\s*(loan|application)|reapply/i, 'pending-application'],
+      [/document|admission\s*letter|wetin\s*(i|dem)\s*(go\s*)?(carry|upload)/i, 'documents-needed'],
+      [/contact|esupport|helpline|who\s*(i\s*)?go\s*call|support\s*ticket|open\s*(a\s*)?ticket|raise\s*(a\s*)?ticket/i, 'contact-support'],
+      [/name\s*(no|not)\s*match|mismatch/i, 'missing-information'],
+    ]
+    for (const [re, intent] of journey) {
+      if (re.test(raw)) {
+        const hit = gate(raw, opts.slots, lastAsst, intent)
+        if (hit) return hit
+      }
+    }
+  }
+
+  if (raw && isDomainRelated(raw, lastAsst)) {
+    try {
+      const classified = classifyIntent(raw)
+      const hit = gate(raw, opts.slots, lastAsst, classified.intent)
+      if (hit) return hit
+      const pb = playbookAnswer(classified.intent, { userText: raw, lastAssistant: lastAsst })
+      if (pb) return wrap(raw, opts.slots, classified.intent, pb)
+    } catch { /* fall through */ }
+  }
+
+  try {
+    return await innerProcess({
+      ...opts,
+      userText: raw || opts.userText,
+      history: opts.history as Parameters<typeof innerProcess>[0]['history'],
+    })
+  } catch {
+    try {
+      const classified = classifyIntent(raw || ocr || 'help')
+      const pb = playbookAnswer(classified.intent, { userText: raw || ocr, lastAssistant: lastAsst })
+      return wrap(
+        raw || '[screenshot]',
+        opts.slots || createInitialSlots(),
+        classified.intent,
+        pb ||
+          'Open https://portal.nelf.gov.ng/ and ask again with the exact portal wording. Official site: https://nelf.gov.ng/',
+      )
+    } catch {
+      return wrap(
+        raw || '[screenshot]',
+        opts.slots || createInitialSlots(),
+        'current-information',
+        'Open https://portal.nelf.gov.ng/ and ask again with the exact portal wording. Official site: https://nelf.gov.ng/',
+      )
+    }
+  }
+}
+
+
