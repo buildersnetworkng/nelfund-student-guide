@@ -18,34 +18,43 @@ globalThis.sessionStorage = {
 }
 globalThis.window = { dispatchEvent: () => {} }
 
-const KEY = 'nsg_benin_popup_v1'
-const SESSION_KEY = 'nsg_benin_popup_shown_v1'
-const DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000
+const KEY = 'nsg_benin_popup_v2'
+const SESSION_KEY = 'nsg_benin_popup_shown_v2'
+const DISMISS_COOLDOWN_MS = 48 * 60 * 60 * 1000
 const CLICK_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000
-const SHARE_KEY = 'nelfund-share-soft-v2'
-const SHARE_DISMISS_MS = 1000 * 60 * 60 * 6
+const SHARE_KEY = 'nelfund-share-soft-v4'
+const SHARE_SESSION_KEY = 'nelfund-share-soft-shown-v4'
+const SHARE_DISMISS_MS = 24 * 60 * 60 * 1000
 
 let shareSoftOpen = false
+let beninPopupOpen = false
+
 function setShareSoftOpen(open) {
-  shareSoftOpen = open
+  shareSoftOpen = !!open
 }
 function isShareSoftOpen() {
   return shareSoftOpen
+}
+function setBeninPopupOpen(open) {
+  beninPopupOpen = !!open
+}
+function isBeninPopupOpen() {
+  return beninPopupOpen
 }
 
 function readState() {
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) return { version: 1 }
+    if (!raw) return { version: 2 }
     const parsed = JSON.parse(raw)
-    if (!parsed || parsed.version !== 1) return { version: 1 }
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 2) return { version: 2 }
     return parsed
   } catch {
-    return { version: 1 }
+    return { version: 2 }
   }
 }
 function writeState(partial) {
-  const next = { ...readState(), ...partial, version: 1 }
+  const next = { ...readState(), ...partial, version: 2 }
   localStorage.setItem(KEY, JSON.stringify(next))
 }
 function wasShownThisSession() {
@@ -56,15 +65,31 @@ function markShownThisSession() {
 }
 function isInCooldown(now = Date.now()) {
   const s = readState()
-  if (s.clickedAt && now - s.clickedAt < CLICK_COOLDOWN_MS) return true
-  if (s.dismissedAt && now - s.dismissedAt < DISMISS_COOLDOWN_MS) return true
+  if (
+    typeof s.clickedAt === 'number' &&
+    Number.isFinite(s.clickedAt) &&
+    s.clickedAt > 0 &&
+    s.clickedAt <= now &&
+    now - s.clickedAt < CLICK_COOLDOWN_MS
+  ) {
+    return true
+  }
+  if (
+    typeof s.dismissedAt === 'number' &&
+    Number.isFinite(s.dismissedAt) &&
+    s.dismissedAt > 0 &&
+    s.dismissedAt <= now &&
+    now - s.dismissedAt < DISMISS_COOLDOWN_MS
+  ) {
+    return true
+  }
   return false
 }
-function canShowPopup(pathname) {
+function canShowPopup(pathname, now = Date.now()) {
   if (!pathname) return false
   if (pathname.startsWith('/admin')) return false
   if (wasShownThisSession()) return false
-  if (isInCooldown()) return false
+  if (isInCooldown(now)) return false
   if (isShareSoftOpen()) return false
   return true
 }
@@ -80,21 +105,23 @@ function recordImpression() {
   markShownThisSession()
 }
 
-function shareAlreadyDismissed() {
+function shareAlreadyDismissed(now = Date.now()) {
   try {
     const raw = localStorage.getItem(SHARE_KEY)
     if (!raw) return false
     const at = Number(raw)
-    if (!Number.isFinite(at)) return false
-    return Date.now() - at < SHARE_DISMISS_MS
+    if (!Number.isFinite(at) || at <= 0 || at > now) return false
+    return now - at < SHARE_DISMISS_MS
   } catch {
     return false
   }
 }
-function canShowShare(pathname) {
-  const skip = ['/ask', '/apply', '/fees', '/upkeep', '/troubleshooting', '/faq', '/videos', '/sources', '/readiness', '/admin']
+function canShowShare(pathname, now = Date.now()) {
+  const skip = ['/admin', '/ask']
   if (skip.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return false
-  if (shareAlreadyDismissed()) return false
+  if (sessionStorage.getItem(SHARE_SESSION_KEY) === '1') return false
+  if (shareAlreadyDismissed(now)) return false
+  if (isBeninPopupOpen()) return false
   return true
 }
 
@@ -110,25 +137,28 @@ assert.equal(canShowPopup('/'), false)
 session.clear()
 assert.equal(canShowPopup('/'), true)
 
-// Dismiss → 24h cooldown; survives "navigation" (session clear only)
+// Dismiss → 48h cooldown; survives "navigation" (session clear only)
 recordDismiss()
 assert.equal(canShowPopup('/ask'), false)
 session.clear()
 assert.equal(isInCooldown(), true)
 assert.equal(canShowPopup('/'), false)
 
-// After ~24h dismiss cooldown expires, eligible again
+// 24h later: still blocked by 48h dismiss cooldown
+assert.equal(canShowPopup('/', Date.now() + 24 * 3600 * 1000), false)
+
+// After ~48h dismiss cooldown expires, eligible again
 writeState({ dismissedAt: Date.now() - DISMISS_COOLDOWN_MS - 1000 })
 session.clear()
 assert.equal(canShowPopup('/faq'), true)
 
-// CTA click → 7d cooldown (still blocked after 24h)
+// CTA click → 7d cooldown (still blocked after 48h)
 store.clear()
 session.clear()
 recordClick()
 assert.equal(canShowPopup('/videos'), false)
 session.clear()
-writeState({ clickedAt: Date.now() - DISMISS_COOLDOWN_MS - 1000 }) // 24h+ later, click still active
+writeState({ clickedAt: Date.now() - DISMISS_COOLDOWN_MS - 1000 }) // 48h+ later, click still active
 assert.equal(isInCooldown(), true)
 assert.equal(canShowPopup('/'), false)
 writeState({ clickedAt: Date.now() - CLICK_COOLDOWN_MS - 1000 })
@@ -143,6 +173,12 @@ assert.equal(canShowPopup('/'), false)
 setShareSoftOpen(false)
 assert.equal(canShowPopup('/'), true)
 
+// Benin open blocks Share soft (no overlap)
+setBeninPopupOpen(true)
+assert.equal(canShowShare('/'), false)
+setBeninPopupOpen(false)
+assert.equal(canShowShare('/'), true)
+
 // Impression marks session (no double show same session)
 recordImpression()
 assert.equal(wasShownThisSession(), true)
@@ -152,8 +188,9 @@ assert.equal(canShowPopup('/ask'), false)
 store.clear()
 session.clear()
 assert.equal(canShowShare('/'), true)
+assert.equal(canShowShare('/fees'), true)
 assert.equal(canShowShare('/ask'), false)
-assert.equal(canShowShare('/faq'), false)
+assert.equal(canShowShare('/admin'), false)
 localStorage.setItem(SHARE_KEY, String(Date.now()))
 assert.equal(canShowShare('/'), false)
 localStorage.setItem(SHARE_KEY, String(Date.now() - SHARE_DISMISS_MS - 1000))
@@ -163,6 +200,7 @@ assert.equal(canShowShare('/'), true)
 store.clear()
 session.clear()
 setShareSoftOpen(false)
+setBeninPopupOpen(false)
 assert.equal(canShowShare('/'), true)
 assert.equal(canShowPopup('/'), true)
 

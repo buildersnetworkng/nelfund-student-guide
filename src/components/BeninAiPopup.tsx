@@ -14,9 +14,14 @@ import {
   recordDismiss,
   recordImpression,
 } from '../lib/beninPopup'
+import { setBeninPopupOpen } from '../lib/promoGate'
 
-/** Delay on non-Ask pages so Share soft prompt (1.5s) can claim the slot first on home. */
-const OTHER_PAGE_DELAY_MS = 14000
+/** Default display delay across public pages so page content paints first. */
+const DEFAULT_DELAY_MS = 8000
+/** Delay after AI answer completion on /ask so answer can be read first. */
+const AI_ANSWER_DELAY_MS = 1800
+/** Short delay after Share prompt dismisses before opening BENIN popup. */
+const SHARE_DISMISS_GRACE_MS = 800
 
 type Props = {
   /** When true, only show after AI_ANSWER_READY_EVENT (Ask workspace). */
@@ -28,6 +33,7 @@ export default function BeninAiPopup({ askMode = false }: Props) {
   const [open, setOpen] = useState(false)
   const [imgFailed, setImgFailed] = useState(false)
   const shownRef = useRef(false)
+  const dwellStartRef = useRef(Date.now())
   const titleId = useId()
   const descId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -37,36 +43,54 @@ export default function BeninAiPopup({ askMode = false }: Props) {
     if (!canShowPopup(pathname)) return
     shownRef.current = true
     setOpen(true)
+    setBeninPopupOpen(true)
     recordImpression()
   }, [pathname])
 
   useEffect(() => {
-    if (pathname.startsWith('/admin')) return
-
-    if (askMode || pathname === '/ask') {
-      const onReady = () => {
-        // Short delay so the answer is readable before the panel appears
-        window.setTimeout(() => tryOpen(), 1800)
-      }
-      window.addEventListener(AI_ANSWER_READY_EVENT, onReady)
-      return () => window.removeEventListener(AI_ANSWER_READY_EVENT, onReady)
+    if (pathname.startsWith('/admin')) {
+      setBeninPopupOpen(false)
+      return
     }
+    if (shownRef.current) return
 
-    // Other public pages: delay after engagement; re-check if Share soft closes
-    const t = window.setTimeout(() => tryOpen(), OTHER_PAGE_DELAY_MS)
+    let answerTimer: number | undefined
+
+    // 1. On /ask or askMode: listen for AI answer completion for responsive display
+    const onAnswerReady = () => {
+      if (shownRef.current) return
+      answerTimer = window.setTimeout(() => tryOpen(), AI_ANSWER_DELAY_MS)
+    }
+    window.addEventListener(AI_ANSWER_READY_EVENT, onAnswerReady)
+
+    // 2. Schedule timer based on accumulated dwell time so navigation doesn't reset delay
+    const elapsed = Date.now() - dwellStartRef.current
+    const delay = Math.max(500, DEFAULT_DELAY_MS - elapsed)
+    const dwellTimer = window.setTimeout(() => tryOpen(), delay)
+
+    // 3. Listen for Share Soft Prompt visibility change:
+    // If Share Soft Prompt closes, trigger Benin after grace period if eligible
     const onShareVis = (e: Event) => {
       const detail = (e as CustomEvent<{ open?: boolean }>).detail
       if (detail && detail.open === false) {
-        // Share dismissed — allow Benin if still eligible and not yet shown
-        window.setTimeout(() => tryOpen(), 800)
+        window.setTimeout(() => tryOpen(), SHARE_DISMISS_GRACE_MS)
       }
     }
     window.addEventListener('nsg:share-soft-visibility', onShareVis)
+
     return () => {
-      window.clearTimeout(t)
+      window.clearTimeout(dwellTimer)
+      if (answerTimer) window.clearTimeout(answerTimer)
+      window.removeEventListener(AI_ANSWER_READY_EVENT, onAnswerReady)
       window.removeEventListener('nsg:share-soft-visibility', onShareVis)
     }
   }, [pathname, askMode, tryOpen])
+
+  useEffect(() => {
+    return () => {
+      setBeninPopupOpen(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -83,17 +107,18 @@ export default function BeninAiPopup({ askMode = false }: Props) {
       window.clearTimeout(t)
       window.removeEventListener('keydown', onKey)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   function onDismiss() {
     setOpen(false)
+    setBeninPopupOpen(false)
     recordDismiss()
   }
 
   function onCtaClick() {
-    recordClick()
     setOpen(false)
+    setBeninPopupOpen(false)
+    recordClick()
   }
 
   if (!open) return null
@@ -108,7 +133,7 @@ export default function BeninAiPopup({ askMode = false }: Props) {
         aria-modal="false"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="pointer-events-auto w-full max-w-sm animate-in fade-in slide-in-from-bottom-4 rounded-2xl border border-ink/10 bg-white p-3.5 shadow-lg shadow-ink/10 motion-reduce:animate-none sm:p-4"
+        className="pointer-events-auto soft-rise w-full max-w-sm rounded-2xl border border-ink/10 bg-white p-3.5 shadow-lg shadow-ink/10 sm:p-4"
       >
         <div className="flex items-start gap-3">
           <div className="shrink-0">
@@ -175,3 +200,4 @@ export default function BeninAiPopup({ askMode = false }: Props) {
     </div>
   )
 }
+

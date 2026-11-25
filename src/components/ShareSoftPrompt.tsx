@@ -2,24 +2,17 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import ShareGuide, { SHARE_TEXT } from './ShareGuide'
 import { trackFeature } from '../lib/analytics'
-import { setShareSoftOpen } from '../lib/promoGate'
+import { isBeninPopupOpen, setShareSoftOpen } from '../lib/promoGate'
 
-/** Bumped key so older dismiss flags no longer hide the card */
-const STORAGE_KEY = 'nelfund-share-soft-v3'
+/** Bumped key so older permanent dismiss flags no longer hide the card */
+export const SHARE_STORAGE_KEY = 'nelfund-share-soft-v4'
+export const SHARE_SESSION_SHOWN_KEY = 'nelfund-share-soft-shown-v4'
 const VALUE_KEY = 'nelfund-share-value-seen'
-const DISMISS_MS = 1000 * 60 * 60 * 6
-const SKIP_PROMPT_PATHS = [
-  '/ask',
-  '/apply',
-  '/fees',
-  '/upkeep',
-  '/troubleshooting',
-  '/faq',
-  '/videos',
-  '/sources',
-  '/readiness',
-  '/admin',
-]
+/** 24h after dismiss — temporary, survives reload, not permanent. */
+export const SHARE_DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000
+
+/** Exclude admin dashboard and focused AI chat workspace. */
+const SKIP_PROMPT_PATHS = ['/admin', '/ask']
 
 const WHATSAPP_HREF = `https://wa.me/?text=${encodeURIComponent(SHARE_TEXT)}`
 
@@ -33,16 +26,44 @@ export function markShareValue() {
   window.dispatchEvent(new Event('nelfund-share-value'))
 }
 
-function alreadyDismissed() {
+export function inDismissCooldown(now = Date.now()): boolean {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(SHARE_STORAGE_KEY)
     if (!raw) return false
     const at = Number(raw)
-    if (!Number.isFinite(at)) return false
-    return Date.now() - at < DISMISS_MS
+    if (!Number.isFinite(at) || at <= 0) return false
+    if (at > now) return false
+    return now - at < SHARE_DISMISS_COOLDOWN_MS
   } catch {
     return false
   }
+}
+
+export function wasShownThisSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(SHARE_SESSION_SHOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markShownThisSession(): void {
+  try {
+    window.sessionStorage.setItem(SHARE_SESSION_SHOWN_KEY, '1')
+  } catch {
+    /* ignore */
+  }
+}
+
+export function canShowSharePrompt(pathname: string, now = Date.now()): boolean {
+  if (!pathname) return false
+  if (SKIP_PROMPT_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+    return false
+  }
+  if (wasShownThisSession()) return false
+  if (inDismissCooldown(now)) return false
+  if (isBeninPopupOpen()) return false
+  return true
 }
 
 export default function ShareSoftPrompt() {
@@ -51,23 +72,18 @@ export default function ShareSoftPrompt() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    if (SKIP_PROMPT_PATHS.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) {
-      setVisible(false)
-      setShareSoftOpen(false)
-      return
-    }
-    if (alreadyDismissed()) {
+    if (!canShowSharePrompt(location.pathname)) {
       setVisible(false)
       setShareSoftOpen(false)
       return
     }
 
     let shown = false
-    let timer: number | undefined
 
     function reveal() {
-      if (shown || alreadyDismissed()) return
+      if (shown || !canShowSharePrompt(location.pathname)) return
       shown = true
+      markShownThisSession()
       setVisible(true)
       setShareSoftOpen(true)
       try {
@@ -77,11 +93,11 @@ export default function ShareSoftPrompt() {
       }
     }
 
-    // Home and other non-skipped pages: short delay so content paints first
-    timer = window.setTimeout(reveal, 1500)
+    // Short delay so page content paints first
+    const timer = window.setTimeout(reveal, 1500)
 
     return () => {
-      if (timer) window.clearTimeout(timer)
+      window.clearTimeout(timer)
       setShareSoftOpen(false)
     }
   }, [location.pathname])
@@ -89,8 +105,9 @@ export default function ShareSoftPrompt() {
   function dismiss() {
     setVisible(false)
     setShareSoftOpen(false)
+    markShownThisSession()
     try {
-      window.localStorage.setItem(STORAGE_KEY, String(Date.now()))
+      window.localStorage.setItem(SHARE_STORAGE_KEY, String(Date.now()))
     } catch {
       /* ignore */
     }
@@ -152,3 +169,4 @@ export default function ShareSoftPrompt() {
     </div>
   )
 }
+

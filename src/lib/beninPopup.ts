@@ -19,14 +19,15 @@ export const BENIN_AI_AVATAR_URL =
 export const BENIN_POPUP_STORAGE_KEY = 'nsg_benin_popup_v2'
 export const BENIN_SESSION_SHOWN_KEY = 'nsg_benin_popup_shown_v2'
 
-/** ~24h after X dismiss — temporary, not permanent. */
-export const DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000
+/** 48h after X dismiss — temporary, not permanent. Survives reload. */
+export const DISMISS_COOLDOWN_MS = 48 * 60 * 60 * 1000
 /** Longer quiet period after CTA click (engaged with channel). */
 export const CLICK_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000
 
 export const FEATURE_IMPRESSION = 'benin_ai_popup_impression'
 export const FEATURE_CLICK = 'benin_ai_popup_click'
 export const FEATURE_DISMISS = 'benin_ai_popup_dismiss'
+export const FEATURE_CARD_CLICK_ASK_FOOTER = 'benin_ai_card_click:ask_footer'
 
 export type BeninPopupState = {
   dismissedAt?: number
@@ -34,19 +35,19 @@ export type BeninPopupState = {
   version: 2
 }
 
-function readState(): BeninPopupState {
+export function readState(): BeninPopupState {
   try {
     const raw = localStorage.getItem(BENIN_POPUP_STORAGE_KEY)
     if (!raw) return { version: 2 }
     const parsed = JSON.parse(raw) as BeninPopupState
-    if (!parsed || parsed.version !== 2) return { version: 2 }
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 2) return { version: 2 }
     return parsed
   } catch {
     return { version: 2 }
   }
 }
 
-function writeState(partial: Partial<BeninPopupState>) {
+export function writeState(partial: Partial<BeninPopupState>) {
   try {
     const next: BeninPopupState = { ...readState(), ...partial, version: 2 }
     localStorage.setItem(BENIN_POPUP_STORAGE_KEY, JSON.stringify(next))
@@ -71,19 +72,35 @@ export function markShownThisSession() {
   }
 }
 
-/** True if dismiss (24h) or click (7d) cooldown is still active. Survives navigation. */
+/** True if dismiss (48h) or click (7d) cooldown is still active. Survives navigation. */
 export function isInCooldown(now = Date.now()): boolean {
   const s = readState()
-  if (s.clickedAt && now - s.clickedAt < CLICK_COOLDOWN_MS) return true
-  if (s.dismissedAt && now - s.dismissedAt < DISMISS_COOLDOWN_MS) return true
+  if (
+    typeof s.clickedAt === 'number' &&
+    Number.isFinite(s.clickedAt) &&
+    s.clickedAt > 0 &&
+    s.clickedAt <= now &&
+    now - s.clickedAt < CLICK_COOLDOWN_MS
+  ) {
+    return true
+  }
+  if (
+    typeof s.dismissedAt === 'number' &&
+    Number.isFinite(s.dismissedAt) &&
+    s.dismissedAt > 0 &&
+    s.dismissedAt <= now &&
+    now - s.dismissedAt < DISMISS_COOLDOWN_MS
+  ) {
+    return true
+  }
   return false
 }
 
-export function canShowPopup(pathname: string): boolean {
+export function canShowPopup(pathname: string, now = Date.now()): boolean {
   if (!pathname) return false
   if (pathname.startsWith('/admin')) return false
   if (wasShownThisSession()) return false
-  if (isInCooldown()) return false
+  if (isInCooldown(now)) return false
   if (isShareSoftOpen()) return false
   return true
 }

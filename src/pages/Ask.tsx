@@ -13,7 +13,7 @@ import { AnswerCards } from '../components/AnswerCards'
 import { LinkifiedText } from '../components/LinkifiedText'
 import { trackAiQuestion, trackFeedback } from '../lib/analytics'
 import ShareGuide, { WhatsAppClassLink } from '../components/ShareGuide'
-import ShareSoftPrompt, { markShareValue } from '../components/ShareSoftPrompt'
+import { markShareValue } from '../components/ShareSoftPrompt'
 import { emitAiAnswerReady } from '../lib/beninPopup'
 
 const SUGGESTIONS = [
@@ -401,7 +401,6 @@ export default function Ask() {
             <WhatsAppClassLink source="ask-after-answer" />
           </div>
         )}
-        <ShareSoftPrompt />
         {(busy || ocrBusy) && (
           <p className="text-center text-xs text-ink/50">
             {ocrBusy ? 'Reading screenshot…' : 'Thinking…'}
