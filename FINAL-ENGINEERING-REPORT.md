@@ -10,6 +10,7 @@
 - Final implementation commit: `e22cef7b7946cb76920d7ebba53e294722542e75`
 - Rewritten implementation commit: `ed210ad`
 - Rewritten final preview commit: `0ff7326`
+- Reported final branch commit: `a479f73`
 
 ## Work recovery
 
@@ -152,7 +153,8 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - Branch: `preview/nelfund-hardening-2026`
 - Push initially reached the remote but was rejected by GitHub private-email protection.
 - Preview commits were rewritten to GitHub noreply identity `buildersnetworkng@users.noreply.github.com`; repository content was not changed.
-- Remote branch verification is pending final push completion.
+- The rewritten branch was force-pushed with lease to `preview/nelfund-hardening-2026`.
+- Final local and remote HEAD verification follows the report commit.
 
 ## Rollback instructions
 
