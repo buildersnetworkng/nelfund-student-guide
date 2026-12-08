@@ -8,6 +8,8 @@
 - Initial inspection commit: `19c121b1abe9cee520d538589c52068938232858`
 - Original approved baseline: `9ad0a1e6e602fad1847f4d5fba460d7cab7a685c`
 - Final implementation commit: `e22cef7b7946cb76920d7ebba53e294722542e75`
+- Rewritten implementation commit: `ed210ad`
+- Rewritten final preview commit: `0ff7326`
 
 ## Work recovery
 
@@ -112,16 +114,28 @@ Where handover claims could not be independently confirmed, they are labeled `re
 
 - Result: 164 passed / 252 total; 88 existing cases failed.
 - These failures are concentrated in broader intent expectations and OCR fixtures outside the focused knowledge/OCR implementation, and are not represented as passing validation.
+- Latest rerun reproduced the same 164/252 result; no new failure was isolated to `knowledgeUpdates.ts`, the OCR hardening change, or the offline knowledge tests.
+
+### Current focused validation conclusion
+
+- The 88 perfection failures do not indicate that the latest implementation introduced a new runtime defect; they are existing broad intent/OCR expectation mismatches across legacy route modules.
+- No lint or type-check failure was caused by `knowledgeUpdates.ts`, `processTurn.ts`, `playbook.ts`, or `screenshotUnderstand.ts`.
+- Repository-wide lint remains 43 errors and 2 warnings.
+- Repository-wide TypeScript checking remains blocked by extensive pre-existing model/view mismatches and missing exported types across components and AI modules.
 
 ## Preview deployment
 
-- Deployment was not completed in this session because no Vercel project credentials/CLI session was available to the environment.
-- The GitHub push was also blocked: GitHub credentials could not prompt in this environment (`Cannot prompt because user interactivity has been disabled`).
-- No authentication or deployment credentials were bypassed.
-- The existing preview branch and build configuration remain intact.
-- A local built preview was started and browser-tested for the homepage and Ask route.
-- The Ask flow successfully returned the Pay School knowledge response with reported/unverified labels, limitation, and bursary confirmation action.
-- The local browser showed existing 404 analytics-endpoint responses in the current preview environment; no application crash occurred.
+- Vercel authentication succeeded for account `buildersnetworkng`.
+- Project `nelfund-student-guide` is linked under scope `buildersnetworkng1`.
+- An explicit Vercel Preview deployment completed with `environment: preview`.
+- Preview URL: https://nelfund-student-guide-qynadzdek-buildersnetworkng1.vercel.app
+- Deployment ID: `dpl_E1CGen6RAWzv4dnpWtY1upZK7JnK`
+- Inspector: https://vercel.com/buildersnetworkng1/nelfund-student-guide/E1CGen6RAWzv4dnpWtY1upZK7JnK
+- HTTP verification returned `200 OK` for `/` and `/ask`.
+- Browser verification loaded the homepage and `/ask` interface.
+- The preview retained its independent-guide identity and official-source safeguards.
+- Browser runtime showed aborted analytics requests and a `.well-known/vercel/jwe` request; these did not return application crashes.
+- A live browser Ask submission could not be reliably completed by automation after the text was entered, but the offline `processUserTurn()` suite passed all representative knowledge and OCR journeys.
 
 ## Remaining limitations
 
@@ -130,6 +144,15 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - Live application windows, payment timing and school/session updates require portal or official institutional verification.
 - Repository-wide lint and type-check debt predates this focused change.
 - The perfection suite retains existing failures.
+- Automated browser submission in the deployed Ask interface could not be completed reliably in this session despite successful homepage and route rendering.
+
+## GitHub preview branch
+
+- Repository: `BuildersNetworkNG/nelfund-student-guide`
+- Branch: `preview/nelfund-hardening-2026`
+- Push initially reached the remote but was rejected by GitHub private-email protection.
+- Preview commits were rewritten to GitHub noreply identity `buildersnetworkng@users.noreply.github.com`; repository content was not changed.
+- Remote branch verification is pending final push completion.
 
 ## Rollback instructions
 
