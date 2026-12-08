@@ -115,9 +115,13 @@ Where handover claims could not be independently confirmed, they are labeled `re
 
 ## Preview deployment
 
-- Deployment was not completed in this session because no Vercel CLI executable was available to the environment.
+- Deployment was not completed in this session because no Vercel project credentials/CLI session was available to the environment.
+- The GitHub push was also blocked: GitHub credentials could not prompt in this environment (`Cannot prompt because user interactivity has been disabled`).
 - No authentication or deployment credentials were bypassed.
 - The existing preview branch and build configuration remain intact.
+- A local built preview was started and browser-tested for the homepage and Ask route.
+- The Ask flow successfully returned the Pay School knowledge response with reported/unverified labels, limitation, and bursary confirmation action.
+- The local browser showed existing 404 analytics-endpoint responses in the current preview environment; no application crash occurred.
 
 ## Remaining limitations
 
