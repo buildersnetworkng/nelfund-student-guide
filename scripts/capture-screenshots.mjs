@@ -12,7 +12,6 @@ if (!fs.existsSync(outDir)) {
 }
 
 const shareHtml = 'file:///' + path.resolve('tests/visual-share.html').replace(/\\/g, '/')
-const beninHtml = 'file:///' + path.resolve('tests/visual-benin.html').replace(/\\/g, '/')
 
 const captures = [
   {
@@ -24,18 +23,6 @@ const captures = [
   {
     name: 'share-popup-mobile.png',
     url: shareHtml,
-    width: 390,
-    height: 844,
-  },
-  {
-    name: 'benin-popup-desktop.png',
-    url: beninHtml,
-    width: 1280,
-    height: 800,
-  },
-  {
-    name: 'benin-popup-mobile.png',
-    url: beninHtml,
     width: 390,
     height: 844,
   },
