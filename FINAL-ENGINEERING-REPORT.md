@@ -7,6 +7,7 @@
 - Initial inspection branch: `preview/nelfund-hardening-2026`
 - Initial inspection commit: `19c121b1abe9cee520d538589c52068938232858`
 - Original approved baseline: `9ad0a1e6e602fad1847f4d5fba460d7cab7a685c`
+- Final implementation commit: `e22cef7b7946cb76920d7ebba53e294722542e75`
 
 ## Work recovery
 
