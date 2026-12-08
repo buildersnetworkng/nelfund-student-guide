@@ -91,8 +91,19 @@ export function dashboardFollowUpExplanation(applied: boolean | null): string {
 
 export function isInstitutionalLoanActionScreen(text: string): boolean {
   const raw = text || ''
+  const negativeStatus =
+    /\b(?:not\s+verified|unverified|not\s+approved|rejected|declined|pending|invalid|failed|failure|expired|cancelled|canceled)\b/i.test(
+      raw,
+    ) ||
+    /(?:verification|status|loan).{0,30}(?:action\s+required\s+alone|not\s+verified|unverified|rejected|declined|pending|failed)/i.test(
+      raw,
+    )
+  if (negativeStatus) return false
+
   const conflictingContext =
-    /\bjamb\b|\bstudent\s+status\b|verify\s+educational|verify\s+your\s+student/i.test(raw)
+    /\bjamb\b|\bstudent\s+status\b|verify\s+educational|verify\s+your\s+student|email\s+verified|profile\s+verified/i.test(
+      raw,
+    )
 
   if (conflictingContext) return false
 

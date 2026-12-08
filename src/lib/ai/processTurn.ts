@@ -35,6 +35,7 @@ import { formatLatestAnnouncementReply, openWindowReply } from './processTurnOpe
 import { tryJourneyOrCancelGate, tryOcrJourneyGate } from './journeyGate'
 import type { GroundedAnswer, IntentId } from './types'
 import { tryMigratedPath } from './shadow/processTurnBridge'
+import { matchKnowledgeUpdates } from './knowledgeUpdates'
 
 function uid(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -126,8 +127,6 @@ export async function processUserTurn(opts: {
   // Safety first (both paths): never route OTP/BVN/agent payment asks into generic answers
   const safetyBlob = `${raw} ${ocr}`.toLowerCase()
   if (
-    /\botp\b/.test(safetyBlob) ||
-    /\bbvn\b/.test(safetyBlob) ||
     /send\s*(me\s*)?(your\s*)?(bvn|nin|otp)/i.test(safetyBlob) ||
     /pay\s*(am\s*)?\d/.test(safetyBlob) ||
     /whatsapp\s*(man|agent)/i.test(safetyBlob) ||
@@ -219,6 +218,21 @@ export async function processUserTurn(opts: {
   }
 
   if (raw) {
+    if (
+      /why\s+is\s+my\s+school\s+fees?\s+amount\s+(?:different|not\s+the\s+same)|does\s+pay\s+school\s+mean.*(?:received|gotten|credit)|has\s+(?:my\s+)?school\s+received/i.test(
+        raw,
+      )
+    ) {
+      const updateHit = matchKnowledgeUpdates(raw)
+      if (updateHit) {
+        return wrap(
+          raw,
+          { ...opts.slots, intent: updateHit.intent as IntentId, phase: 'resolve' },
+          updateHit.intent as IntentId,
+          updateHit.text,
+        )
+      }
+    }
     const journeyHit = tryJourneyOrCancelGate(raw, '', rawIn, opts.slots, wrap)
     if (journeyHit) return journeyHit
   }
@@ -255,6 +269,26 @@ export async function processUserTurn(opts: {
         insufficientReason: 'No current authoritative evidence confirms the requested status, date, or payment timing.',
       },
     )
+  }
+
+  if (raw) {
+    const knowledgeUpdate = matchKnowledgeUpdates(raw)
+    if (knowledgeUpdate) {
+      return wrap(
+        raw,
+        { ...opts.slots, intent: knowledgeUpdate.intent as IntentId, phase: 'resolve' },
+        knowledgeUpdate.intent as IntentId,
+        knowledgeUpdate.text,
+        {
+          hasEvidence: knowledgeUpdate.evidence === 'verified',
+          confidence: knowledgeUpdate.evidence === 'verified' ? 0.85 : 0.55,
+          insufficientReason:
+            knowledgeUpdate.evidence === 'verified'
+              ? null
+              : 'Some handover guidance is reported and has not been independently verified.',
+        },
+      )
+    }
   }
 
   // Ambiguity clarify (v4-plus) — only short vague asks

@@ -21,6 +21,7 @@ import { playbookHourly168 } from './playbookHourly168'
 import { playbookHourly169 } from './playbookHourly169'
 import { playbookHourly170 } from './playbookHourly170'
 import { playbookHourlyChain } from './playbookHourlyChain'
+import { matchKnowledgeUpdates } from './knowledgeUpdates'
 
 export type PlaybookContext = {
   institutionName?: string | null
@@ -42,6 +43,11 @@ export function playbookAnswer(intent: IntentId, ctx: PlaybookContext): string |
 
   if (userText && isOverviewAsk(userText)) {
     return fullNelfundOverview()
+  }
+
+  if (userText) {
+    const knowledgeUpdate = matchKnowledgeUpdates(userText)
+    if (knowledgeUpdate) return knowledgeUpdate.text
   }
 
   const cancellationOrDispute =

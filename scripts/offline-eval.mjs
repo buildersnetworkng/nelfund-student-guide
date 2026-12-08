@@ -239,6 +239,48 @@ for (const [index, ocrText] of mixedSignalScreens.entries()) {
   } else console.log('PASS', `mixed-signal-loan-screen-${index + 1}`)
 }
 
+const knowledgeUpdateQuestions = [
+  ['with-institution', 'My portal says With Institution. What does that mean?', /With Institution and With NELFUND/i],
+  ['fee-dispute', 'What should I do if I have a fee dispute?', /Fee Disputes|Fee disputes/i],
+  ['fee-difference', 'Why is my school fee amount different?', /institution.*specific|fee schedule|different/i],
+  ['pay-school-received', 'Does Pay School mean my school has received the money?', /not proof|not by itself|receipt/i],
+  ['sent-to-institution', 'What happens after SENT_TO_INSTITUTION?', /does not by itself|institution|recheck/i],
+  ['payment-accepted', 'What does PAYMENT_ACCEPTED mean?', /accept|clearing|bursary/i],
+  ['bvn-failed', 'My BVN verification failed. What should I do?', /do not share|bank|BVN/i],
+  ['session-update', 'My school has not updated the 2026/2027 session.', /2026\/2027|session|ICT|registry/i],
+  ['apply-upkeep', 'How do I apply for upkeep?', /Upkeep|institutional fees|do not|guarantee/i],
+  ['reset-bank', 'Can I reset my bank details?', /two-attempt|attempt|official portal|reset/i],
+  ['change-email', 'How can I change my registered email?', /clientsupport@nelf.gov.ng|Forgot Password|duplicate/i],
+  ['free-money', 'Is NELFUND free money?', /loan|not free money|repay/i],
+  ['beneficiary-list', 'Will NELFUND publish beneficiary names?', /privacy|do not expose|do not fabricate|beneficiary/i],
+]
+for (const [name, question, want] of knowledgeUpdateQuestions) {
+  const turn = await processUserTurn({ userText: question, slots: createInitialSlots(null) })
+  const answer = turn.messages.find((message) => message.role === 'assistant')?.text || ''
+  if (!want.test(answer) || /[\uFFFD]/.test(answer)) {
+    fail++
+    fails.push(`knowledge-update-${name}`)
+    console.log('FAIL', `knowledge-update-${name}`)
+  } else console.log('PASS', `knowledge-update-${name}`)
+}
+
+const positiveInstitutionalOcr = 'Institutional Loans\nSchool Loan\nStatus: Verified\nAction Required\nPay School'
+const positiveInstitutionalTurn = await processUserTurn({
+  userText: '',
+  ocrText: positiveInstitutionalOcr,
+  slots: createInitialSlots(null),
+})
+const positiveInstitutionalAnswer =
+  positiveInstitutionalTurn.messages.find((message) => message.role === 'assistant')?.text || ''
+if (
+  !isInstitutionalLoanActionScreen(positiveInstitutionalOcr) ||
+  !/Verified|not paid|Action Required|Pay School/i.test(positiveInstitutionalAnswer)
+) {
+  fail++
+  fails.push('positive-institutional-loan-ocr')
+  console.log('FAIL positive-institutional-loan-ocr')
+} else console.log('PASS positive-institutional-loan-ocr')
+
 const statusResponse = {
   statusCode: 0,
   body: null,
