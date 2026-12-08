@@ -14,7 +14,6 @@ import { LinkifiedText } from '../components/LinkifiedText'
 import { trackAiQuestion, trackFeedback } from '../lib/analytics'
 import ShareGuide, { WhatsAppClassLink } from '../components/ShareGuide'
 import { markShareValue } from '../components/ShareSoftPrompt'
-import { emitAiAnswerReady } from '../lib/beninPopup'
 
 const SUGGESTIONS = [
   'Is NELFUND loan application open?',
@@ -199,11 +198,6 @@ export default function Ask() {
       setMessages((prev) => [...prev, ...asstMsgs])
       if (asstMsgs.length > 0) {
         markShareValue()
-        try {
-          emitAiAnswerReady()
-        } catch {
-          /* popup trigger must not break chat */
-        }
       }
       clearFile()
     } catch {

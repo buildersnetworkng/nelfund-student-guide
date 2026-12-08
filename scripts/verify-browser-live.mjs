@@ -158,7 +158,7 @@ async function runLiveVerification() {
 
     await cdp.screenshot(path.join(outDir, 'live-home-share-desktop.png'))
 
-    console.log('\n--- Test 2: Dismiss Share Prompt & Verify BENIN.AI Reveal ---')
+    console.log('\n--- Test 2: Dismiss Share Prompt and Check Cooldown ---')
     // Click dismiss button on Share Guide
     await cdp.evaluate(`document.querySelector('[role="status"] button[aria-label="Dismiss"]')?.click()`)
     await delay(300)
@@ -170,25 +170,16 @@ async function runLiveVerification() {
     const shareStorage = await cdp.evaluate(`localStorage.getItem('nelfund-share-soft-v4')`)
     console.log(`  Share prompt 24h cooldown timestamp written: ${shareStorage} (finite: ${Number.isFinite(Number(shareStorage))})`)
 
-    // Wait for BENIN.AI popup to reveal via promoGate grace (800ms)
-    await delay(1200)
+    const shareDismissedAt = Number(shareStorage)
+    if (!Number.isFinite(shareDismissedAt) || shareDismissedAt <= 0) {
+      throw new Error('Share Guide dismissal did not persist its cooldown timestamp')
+    }
 
-    const beninVisible = await cdp.evaluate(
-      `Boolean(document.querySelector('aside[role="dialog"]')?.textContent?.includes('Explore BENIN.AI Official'))`,
-    )
-    console.log(`  BENIN.AI popup visible after Share dismiss: ${beninVisible}`)
-    if (!beninVisible) throw new Error('BENIN.AI popup did not appear after Share prompt was dismissed')
-
-    await cdp.screenshot(path.join(outDir, 'live-home-benin-desktop.png'))
-
-    // Dismiss BENIN.AI
-    await cdp.evaluate(`document.querySelector('aside[role="dialog"] button[aria-label*="Dismiss"]')?.click()`)
-    await delay(300)
-
-    const beninStateRaw = await cdp.evaluate(`localStorage.getItem('nsg_benin_popup_v2')`)
-    console.log(`  BENIN.AI 48h cooldown state stored: ${beninStateRaw}`)
-    const beninState = JSON.parse(beninStateRaw || '{}')
-    if (!beninState.dismissedAt) throw new Error('BENIN.AI did not persist dismissedAt timestamp')
+    await cdp.send('Page.navigate', { url: 'http://localhost:4173/' })
+    await delay(2200)
+    const hiddenAfterReload = await cdp.evaluate(`!document.querySelector('[role="status"]')`)
+    console.log(`  Share Guide remains dismissed after reload: ${hiddenAfterReload}`)
+    if (!hiddenAfterReload) throw new Error('Share Guide reappeared during its session cooldown')
 
     console.log('\n--- Test 3: Mobile Viewport Presentation ---')
     await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -209,57 +200,57 @@ async function runLiveVerification() {
     console.log(`  Mobile Share Guide popup visible: ${mobileShare}`)
     await cdp.screenshot(path.join(outDir, 'live-home-share-mobile.png'))
 
-    // Dismiss share on mobile to view mobile BENIN popup
+    // Dismiss the prompt and confirm its timestamp is still persisted on mobile.
     await cdp.evaluate(`document.querySelector('[role="status"] button[aria-label="Dismiss"]')?.click()`)
-    await delay(1200)
-
-    const mobileBenin = await cdp.evaluate(
-      `Boolean(document.querySelector('aside[role="dialog"]')?.textContent?.includes('Explore BENIN.AI Official'))`,
+    await delay(300)
+    const mobileDismissedAt = await cdp.evaluate(
+      `Number(localStorage.getItem('nelfund-share-soft-v4'))`,
     )
-    console.log(`  Mobile BENIN.AI popup visible: ${mobileBenin}`)
-    await cdp.screenshot(path.join(outDir, 'live-home-benin-mobile.png'))
+    if (!Number.isFinite(mobileDismissedAt) || mobileDismissedAt <= 0) {
+      throw new Error('Share Guide mobile dismissal did not persist its cooldown timestamp')
+    }
 
-    console.log('\n--- Test 4: /ask Workspace Popup Behavior Without AI Question ---')
-    // Reset session and cooldown to test /ask default appearance
+    console.log('\n--- Test 4: /ask Workspace and AI Assistant ---')
     await cdp.evaluate('localStorage.clear(); sessionStorage.clear();')
     await cdp.send('Page.navigate', { url: 'http://localhost:4173/ask' })
 
-    // Verify Share Guide is NOT shown on /ask
     await delay(2000)
     const askShare = await cdp.evaluate(`Boolean(document.querySelector('[role="status"]'))`)
     console.log(`  Share prompt suppressed on /ask (expected false): ${askShare}`)
     if (askShare) throw new Error('Share Guide unexpectedly appeared on /ask')
 
-    // Wait ~7s more (total ~9s) for BENIN.AI ~8s timer on /ask
-    console.log('  Waiting 7s for BENIN.AI dwell timer on /ask...')
-    await delay(7000)
-
-    const askBenin = await cdp.evaluate(
-      `Boolean(document.querySelector('aside[role="dialog"]')?.textContent?.includes('Explore BENIN.AI Official'))`,
+    const askReady = await cdp.evaluate(
+      `Boolean(document.querySelector('input[placeholder="Ask anything about NELFUND"]'))`,
     )
-    console.log(`  BENIN.AI popup appeared on /ask without AI question: ${askBenin}`)
-    if (!askBenin) throw new Error('BENIN.AI popup did not appear on /ask after 8s dwell delay')
+    console.log(`  NELFUND question input rendered on /ask: ${askReady}`)
+    if (!askReady) throw new Error('NELFUND AI assistant did not render on /ask')
 
-    await cdp.screenshot(path.join(outDir, 'live-ask-benin-desktop.png'))
+    await cdp.evaluate(
+      `Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.includes('Is NELFUND loan application open?'))?.click()`,
+    )
+    let assistantReply = false
+    for (let i = 0; i < 30; i++) {
+      await delay(500)
+      assistantReply = await cdp.evaluate(
+        `Array.from(document.querySelectorAll('.flex.justify-start')).some((node) => node.textContent?.trim().length > 30)`,
+      )
+      if (assistantReply) break
+    }
+    console.log(`  NELFUND AI produced an assistant response: ${assistantReply}`)
+    if (!assistantReply) throw new Error('NELFUND AI assistant did not produce a response')
 
-    console.log('\n--- Test 5: Cooldown Persistence Across Page Refresh & Navigation ---')
-    // Dismiss BENIN on /ask
-    await cdp.evaluate(`document.querySelector('aside[role="dialog"] button[aria-label*="Dismiss"]')?.click()`)
-    await delay(400)
-
-    // Reload /ask
-    await cdp.send('Page.navigate', { url: 'http://localhost:4173/ask' })
-    await delay(3000)
-    const reloadedAskBenin = await cdp.evaluate(`Boolean(document.querySelector('aside[role="dialog"]'))`)
-    console.log(`  BENIN.AI remains suppressed after reload during cooldown: ${!reloadedAskBenin}`)
-    if (reloadedAskBenin) throw new Error('BENIN.AI reappeared during active cooldown')
-
-    // Navigate to /fees
+    console.log('\n--- Test 5: Share Guide cooldown after route navigation ---')
     await cdp.send('Page.navigate', { url: 'http://localhost:4173/fees' })
-    await delay(2500)
-    const feesBenin = await cdp.evaluate(`Boolean(document.querySelector('aside[role="dialog"]'))`)
-    console.log(`  BENIN.AI remains suppressed across route navigation during cooldown: ${!feesBenin}`)
-    if (feesBenin) throw new Error('BENIN.AI reappeared on /fees during active cooldown')
+    await delay(2200)
+    const feesShare = await cdp.evaluate(`Boolean(document.querySelector('[role="status"]'))`)
+    if (!feesShare) throw new Error('Share Guide did not appear on an eligible route in a fresh session')
+    await cdp.evaluate(`document.querySelector('[role="status"] button[aria-label="Dismiss"]')?.click()`)
+    await delay(300)
+    await cdp.send('Page.navigate', { url: 'http://localhost:4173/' })
+    await delay(2200)
+    const shareHiddenAfterNavigation = await cdp.evaluate(`!document.querySelector('[role="status"]')`)
+    console.log(`  Share Guide stays suppressed after dismissal and navigation: ${shareHiddenAfterNavigation}`)
+    if (!shareHiddenAfterNavigation) throw new Error('Share Guide cooldown failed across route navigation')
 
     console.log('\n✓ ALL LIVE BROWSER VERIFICATIONS PASSED!')
     cdp.close()

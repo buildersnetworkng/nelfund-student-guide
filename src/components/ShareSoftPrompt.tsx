@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import ShareGuide, { SHARE_TEXT } from './ShareGuide'
 import { trackFeature } from '../lib/analytics'
-import { isBeninPopupOpen, setShareSoftOpen } from '../lib/promoGate'
 
 /** Bumped key so older permanent dismiss flags no longer hide the card */
 export const SHARE_STORAGE_KEY = 'nelfund-share-soft-v4'
@@ -63,7 +62,6 @@ export function canShowSharePrompt(pathname: string, now = Date.now()): boolean 
   }
   if (wasShownThisSession()) return false
   if (inDismissCooldown(now)) return false
-  if (isBeninPopupOpen()) return false
   return true
 }
 
@@ -75,7 +73,6 @@ export default function ShareSoftPrompt() {
     if (typeof window === 'undefined') return
     if (!canShowSharePrompt(location.pathname)) {
       setVisible(false)
-      setShareSoftOpen(false)
       return
     }
 
@@ -86,7 +83,6 @@ export default function ShareSoftPrompt() {
       shown = true
       markShownThisSession()
       setVisible(true)
-      setShareSoftOpen(true)
       try {
         trackFeature('share_prompt_shown')
       } catch {
@@ -99,13 +95,11 @@ export default function ShareSoftPrompt() {
 
     return () => {
       window.clearTimeout(timer)
-      setShareSoftOpen(false)
     }
   }, [location.pathname])
 
   function dismiss() {
     setVisible(false)
-    setShareSoftOpen(false)
     markShownThisSession()
     try {
       window.localStorage.setItem(SHARE_STORAGE_KEY, String(Date.now()))
