@@ -11,6 +11,7 @@
 - Rewritten implementation commit: `ed210ad`
 - Rewritten final preview commit: `0ff7326`
 - Reported final branch commit: `a479f73`
+- Routing fix commit: `b8fb86b0bb21310332fbdaa905a924048a73182c`
 
 ## Work recovery
 
@@ -140,15 +141,18 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - Vercel authentication succeeded for account `buildersnetworkng`.
 - Project `nelfund-student-guide` is linked under scope `buildersnetworkng1`.
 - An explicit Vercel Preview deployment completed with `environment: preview`.
-- Preview URL: https://nelfund-student-guide-qynadzdek-buildersnetworkng1.vercel.app
-- Deployment ID: `dpl_E1CGen6RAWzv4dnpWtY1upZK7JnK`
-- Inspector: https://vercel.com/buildersnetworkng1/nelfund-student-guide/E1CGen6RAWzv4dnpWtY1upZK7JnK
+- Final Preview URL: https://nelfund-student-guide-1fs9gvump-buildersnetworkng1.vercel.app
+- Final deployment ID: `dpl_CH5CzTqf8A12iwGRNmPu67f9jFDM`
+- Inspector: https://vercel.com/buildersnetworkng1/nelfund-student-guide/CH5CzTqf8A12iwGRNmPu67f9jFDM
 - HTTP verification returned `200 OK` for `/` and `/ask`.
 - Browser verification loaded the homepage and `/ask` interface.
+- Live browser Ask submission passed for Pay School, fee disputes, BVN verification failure, and beneficiary privacy.
+- The Pay School response showed `SENT_TO_INSTITUTION` and `PAYMENT_ACCEPTED` literally and clearly labeled handover guidance as reported/unverified.
+- The fee-dispute response labeled the ₦190,000–₦195,000 adjustment as an example, not universal.
+- The BVN response warned not to share credentials and did not claim every failure was an outage.
+- The beneficiary-privacy response stated that the guide does not expose or fabricate beneficiary lists.
 - The preview retained its independent-guide identity and official-source safeguards.
 - Browser runtime showed aborted analytics requests and a `.well-known/vercel/jwe` request; these did not return application crashes.
-- The final deployed hostname must replace the prior Preview URL in all report references after successful redeployment.
-- A live browser Ask submission could not be reliably completed by automation after the text was entered, but the offline `processUserTurn()` suite passed all representative knowledge and OCR journeys.
 
 ## Remaining limitations
 
@@ -157,7 +161,6 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - Live application windows, payment timing and school/session updates require portal or official institutional verification.
 - Repository-wide lint and type-check debt predates this focused change.
 - The perfection suite retains existing failures.
-- Automated browser submission in the deployed Ask interface could not be completed reliably in this session despite successful homepage and route rendering.
 
 ## GitHub preview branch
 
