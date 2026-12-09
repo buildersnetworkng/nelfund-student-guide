@@ -78,6 +78,13 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - The existing unofficial-platform identity and official-host safeguards remain intact.
 - No production environment variables or deployment settings were changed.
 
+## Additional validation and deployed functionality
+
+- Live browser testing confirmed that the deployed `/ask` interface accepts text and returns meaningful answers.
+- The Pay School journey correctly states that submission is not proof the school received money and distinguishes `SENT_TO_INSTITUTION` from `PAYMENT_ACCEPTED`.
+- A deployed-browser rendering defect for underscore status codes was identified and fixed by preventing internal underscores such as `SENT_TO_INSTITUTION` from being parsed as italic markdown.
+- Expanded offline regression cases now cover Pending, Rejected, Declined, Not Verified, Email Verified, Student Verified, JAMB Verified and conflicting institutional-loan OCR.
+
 ## Tests executed
 
 ### Offline AI suite

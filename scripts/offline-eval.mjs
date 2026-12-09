@@ -281,6 +281,23 @@ if (
   console.log('FAIL positive-institutional-loan-ocr')
 } else console.log('PASS positive-institutional-loan-ocr')
 
+const institutionalLoanNegativeCases = [
+  'Institutional Loan\nStatus: Pending\nPay School',
+  'Institutional Loan\nStatus: Rejected\nEmail Verified',
+  'Institutional Loan\nStatus: Declined',
+  'Email Verified\nProfile Verified\nJAMB Verified',
+  'Student Verified\nGeneric school fee information',
+  'Institutional Loan\nNot Verified\nAction Required',
+  'Institutional Loan\nStatus: Verified\nRejected',
+]
+for (const [index, ocrText] of institutionalLoanNegativeCases.entries()) {
+  if (isInstitutionalLoanActionScreen(ocrText)) {
+    fail++
+    fails.push(`institutional-loan-negative-${index + 1}`)
+    console.log('FAIL', `institutional-loan-negative-${index + 1}`)
+  } else console.log('PASS', `institutional-loan-negative-${index + 1}`)
+}
+
 const statusResponse = {
   statusCode: 0,
   body: null,

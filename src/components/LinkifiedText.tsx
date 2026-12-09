@@ -67,6 +67,12 @@ function parseItalic(segment: string): Part[] {
   let last = 0
   let m: RegExpExecArray | null
   while ((m = italicRe.exec(segment)) !== null) {
+    const charBefore = m.index > 0 ? segment[m.index - 1] : ''
+    const charAfterIndex = m.index + m[0].length
+    const charAfter = charAfterIndex < segment.length ? segment[charAfterIndex] : ''
+    if (/[A-Za-z0-9]/.test(charBefore) && /[A-Za-z0-9]/.test(charAfter)) {
+      continue
+    }
     if (m.index > last) out.push(segment.slice(last, m.index))
     out.push({ type: 'italic', text: m[1] })
     last = m.index + m[0].length
