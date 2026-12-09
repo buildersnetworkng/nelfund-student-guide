@@ -218,6 +218,24 @@ export async function processUserTurn(opts: {
   }
 
   if (raw) {
+    const knowledgeUpdate = matchKnowledgeUpdates(raw)
+    if (knowledgeUpdate) {
+      return wrap(
+        raw,
+        { ...opts.slots, intent: knowledgeUpdate.intent as IntentId, phase: 'resolve' },
+        knowledgeUpdate.intent as IntentId,
+        knowledgeUpdate.text,
+        {
+          hasEvidence: knowledgeUpdate.evidence === 'verified',
+          confidence: knowledgeUpdate.evidence === 'verified' ? 0.85 : 0.55,
+          insufficientReason:
+            knowledgeUpdate.evidence === 'verified'
+              ? null
+              : 'Some handover guidance is reported and has not been independently verified.',
+        },
+      )
+    }
+
     if (
       /why\s+is\s+my\s+school\s+fees?\s+amount\s+(?:different|not\s+the\s+same)|does\s+pay\s+school\s+mean.*(?:received|gotten|credit)|has\s+(?:my\s+)?school\s+received/i.test(
         raw,
@@ -269,26 +287,6 @@ export async function processUserTurn(opts: {
         insufficientReason: 'No current authoritative evidence confirms the requested status, date, or payment timing.',
       },
     )
-  }
-
-  if (raw) {
-    const knowledgeUpdate = matchKnowledgeUpdates(raw)
-    if (knowledgeUpdate) {
-      return wrap(
-        raw,
-        { ...opts.slots, intent: knowledgeUpdate.intent as IntentId, phase: 'resolve' },
-        knowledgeUpdate.intent as IntentId,
-        knowledgeUpdate.text,
-        {
-          hasEvidence: knowledgeUpdate.evidence === 'verified',
-          confidence: knowledgeUpdate.evidence === 'verified' ? 0.85 : 0.55,
-          insufficientReason:
-            knowledgeUpdate.evidence === 'verified'
-              ? null
-              : 'Some handover guidance is reported and has not been independently verified.',
-        },
-      )
-    }
   }
 
   // Ambiguity clarify (v4-plus) — only short vague asks

@@ -197,6 +197,18 @@ export function matchKnowledgeUpdates(text: string): { intent: string; text: str
   const t = (text || '').trim().toLowerCase()
   if (!t) return null
 
+  // Preserve the existing journey/playbook answers for account and timing cases.
+  if (
+    /pay\s*school.{0,50}(re-?apply|reapplication)|re-?apply.{0,50}pay\s*school|verified.{0,50}(not\s*(receive|received)|no\s*(money|payment))|upkeep.{0,40}(start(ed)?|timing|payment.{0,20}started|money.{0,20}never)/i.test(
+      t,
+    )
+  ) {
+    return null
+  }
+  if (/payment.{0,30}(started|start|arrived)|upkeep.{0,30}(started|start|timing)/i.test(t)) {
+    return null
+  }
+
   if (/fee\s*disput|wrong\s*(school\s*)?fees?|school\s*fees?\s*(amount\s*)?(?:different|not\s+the\s+same)|fee\s*amount.*different|190,?000|195,?000|fee\s*schedule/i.test(t)) {
     const item = KNOWLEDGE_UPDATES.find((entry) => entry.topic === 'Fee disputes')!
     return { intent: 'pending-application', evidence: 'reported-unverified', text: formatUpdate(item, [

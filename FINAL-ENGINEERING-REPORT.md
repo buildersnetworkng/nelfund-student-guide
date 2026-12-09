@@ -123,6 +123,10 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - Result: 164 passed / 252 total; 88 existing cases failed.
 - These failures are concentrated in broader intent expectations and OCR fixtures outside the focused knowledge/OCR implementation, and are not represented as passing validation.
 - Latest rerun reproduced the same 164/252 result; no new failure was isolated to `knowledgeUpdates.ts`, the OCR hardening change, or the offline knowledge tests.
+- Original-baseline comparison was executed in a detached worktree at `9ad0a1e6e602fad1847f4d5fba460d7cab7a685c`.
+- Baseline lint was 49 errors and 3 warnings; current lint is 43 errors and 2 warnings, so the remaining lint debt is pre-existing and the cleanup improved the count.
+- Baseline perfection was 164/252 with the same 88 named failures; current remains 164/252, confirming no change to that suite result.
+- Baseline offline suite passed; it did not contain the newer hardening/OCT-NOV regressions now covered by the current suite.
 
 ### Current focused validation conclusion
 
@@ -143,6 +147,7 @@ Where handover claims could not be independently confirmed, they are labeled `re
 - Browser verification loaded the homepage and `/ask` interface.
 - The preview retained its independent-guide identity and official-source safeguards.
 - Browser runtime showed aborted analytics requests and a `.well-known/vercel/jwe` request; these did not return application crashes.
+- The final deployed hostname must replace the prior Preview URL in all report references after successful redeployment.
 - A live browser Ask submission could not be reliably completed by automation after the text was entered, but the offline `processUserTurn()` suite passed all representative knowledge and OCR journeys.
 
 ## Remaining limitations
