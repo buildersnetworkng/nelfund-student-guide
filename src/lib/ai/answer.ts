@@ -9,6 +9,7 @@ import { buildEscalationPlan, needsInstitutionForEscalation, resolveInstitutionF
 import { understandPortalText } from './screenshotUnderstand'
 import { playbookAnswer } from './playbook'
 import { sanitizeGroundedAnswer } from '../copyHygiene'
+import { deriveTrust, fallbackTrust } from './trust'
 
 const OFFICIAL_PORTAL = 'https://portal.nelf.gov.ng/'
 const OFFICIAL_SITE = 'https://nelf.gov.ng/'
@@ -46,7 +47,8 @@ function insufficientAnswer(intent: IntentId, intentMeta: IntentResult): Grounde
   return {
     hasEvidence: false,
     intent,
-    confidence: intentMeta.confidence,
+    confidence: 0.35,
+    trust: fallbackTrust('The request lacks enough supporting evidence for a verified answer.'),
     responseMode: 'conversation',
     problem: intentMeta.problem,
     answer:
@@ -94,9 +96,10 @@ function buildAnswer(
               ? 'how-to-apply'
               : 'current-information'
     return {
-      hasEvidence: true,
+      hasEvidence: false,
       intent: intent as any,
-      confidence: 0.9,
+      confidence: 0.45,
+      trust: fallbackTrust('This screenshot is interpreted from local OCR without a structured evidence record.'),
       responseMode: 'conversation',
       problem: screen.exactError || screen.kind,
       answer: screen.explanation,
@@ -132,7 +135,7 @@ function buildAnswer(
   }
   const intentMeta = classifyIntent(trimmed, history)
   const { intent, confidence } = intentMeta
-  const evidence = retrieveEvidence(trimmed, intent, institutionId)
+  const evidence = retrieveEvidence(intent, trimmed, institutionId)
   const strongEvidence = evidence.filter(
     (e) =>
       e.verification_status === 'verified' ||
@@ -146,9 +149,10 @@ function buildAnswer(
   ) {
     const assembled = diagnosticAssemble(intent, strongEvidence, intentMeta)
     return {
-      hasEvidence: true,
+      hasEvidence: strongEvidence.length > 0,
       intent,
-      confidence,
+      confidence: deriveTrust({ evidence: strongEvidence, intentConfidence: confidence }).confidence,
+      trust: deriveTrust({ evidence: strongEvidence, intentConfidence: confidence }),
       responseMode: 'conversation',
       problem: intentMeta.problem,
       answer: assembled.answer,
@@ -165,7 +169,7 @@ function buildAnswer(
   }
 
   // Prefer curated playbook over generic insufficient for known intents
-  if (strongEvidence.length === 0 || (intent === 'unknown' && (evidence[0]?.score ?? 0) < 20) || (confidence < 0.45 && (evidence[0]?.score ?? 0) < 25)) {
+  if (strongEvidence.length === 0) {
     const pb = playbookAnswer(intent, {
       institutionName: null,
       problemSummary: intentMeta.problem,
@@ -177,9 +181,10 @@ function buildAnswer(
     })
     if (pb && pb.length > 40) {
       return {
-        hasEvidence: true,
+        hasEvidence: false,
         intent,
-        confidence: Math.max(confidence, 0.75),
+        confidence: 0.55,
+        trust: fallbackTrust('A general playbook answer is not a verified evidence-backed answer.'),
         responseMode: 'conversation',
         problem: intentMeta.problem,
         answer: pb,
@@ -192,7 +197,7 @@ function buildAnswer(
         evidence: [],
         sources: sources.filter((s) => s.official && s.scope === 'nelfund-wide').map((s) => ({ id: s.id, label: s.label, url: s.url, official: s.official })),
         video: null,
-        insufficientReason: null,
+        insufficientReason: 'A general playbook answer is not a verified evidence-backed answer.',
         officialFallbackUrl: OFFICIAL_PORTAL,
         escalation: null,
       }
@@ -201,7 +206,7 @@ function buildAnswer(
   }
 
   const assembled = diagnosticAssemble(intent, strongEvidence, intentMeta)
-  const videoRaw = retrieveRelevantVideo(strongEvidence, intent, institutionId)
+  const videoRaw = retrieveRelevantVideo(intent, trimmed)
 
   let resolvedInstitutionId = institutionId
   if (!resolvedInstitutionId) {
@@ -234,10 +239,12 @@ function buildAnswer(
       ' To point you to the right office at your school, tell me which institution you attend.'
   }
 
+  const trust = deriveTrust({ evidence: strongEvidence, intentConfidence: confidence })
   return {
     hasEvidence: true,
     intent,
-    confidence,
+    confidence: trust.confidence,
+    trust,
     responseMode: 'conversation',
     problem: intentMeta.problem,
     answer: answerText,

@@ -36,6 +36,9 @@ import { tryJourneyOrCancelGate, tryOcrJourneyGate } from './journeyGate'
 import type { GroundedAnswer, IntentId } from './types'
 import { tryMigratedPath } from './shadow/processTurnBridge'
 import { matchKnowledgeUpdates } from './knowledgeUpdates'
+import { calculateFeeDifference, hasAmbiguousFeeAmounts } from './financialReasoning'
+import { assessUrls } from './urlSafety'
+import { fallbackTrust, normalizeTrust, type TrustMetadata } from './trust'
 
 function uid(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -46,7 +49,7 @@ function wrap(
   slots: ConversationSlots,
   intent: IntentId,
   text: string,
-  trust?: Pick<GroundedAnswer, 'hasEvidence' | 'confidence' | 'insufficientReason'>,
+  trust?: TrustMetadata | Pick<GroundedAnswer, 'hasEvidence' | 'confidence' | 'insufficientReason'>,
 ): AgentTurnResult {
   let chips: string[] = ['How do I apply for NELFUND?', 'Is the application open?']
   try {
@@ -60,6 +63,7 @@ function wrap(
     text: userText || '[screenshot]',
     timestamp: Date.now(),
   }
+  const trustMeta = normalizeTrust(trust)
   return {
     messages: [
       userMsg,
@@ -69,9 +73,9 @@ function wrap(
         text,
         timestamp: Date.now(),
         answer: {
-          hasEvidence: trust?.hasEvidence ?? true,
+          hasEvidence: trustMeta.hasEvidence,
           intent,
-          confidence: trust?.confidence ?? 0.9,
+          confidence: trustMeta.confidence,
           problem: null,
           answer: text,
           nextActions: [],
@@ -81,7 +85,8 @@ function wrap(
             { id: 'portal', label: 'NELFUND portal', url: 'https://portal.nelf.gov.ng/', official: true },
           ],
           video: null,
-          insufficientReason: trust?.insufficientReason ?? null,
+          insufficientReason: trustMeta.insufficientReason,
+          trust: trustMeta,
           officialFallbackUrl: 'https://portal.nelf.gov.ng/',
           escalation: null,
           responseMode: 'conversation',
@@ -102,7 +107,7 @@ function gate(
 ): AgentTurnResult | null {
   try {
     const pb = playbookAnswer(intent, { userText: raw, lastAssistant: lastAsst })
-    if (pb) return wrap(raw, slots, intent, pb)
+    if (pb) return wrap(raw, slots, intent, pb, fallbackTrust('This is general guidance without supporting evidence.'))
   } catch {
     /* fall through */
   }
@@ -150,29 +155,19 @@ export async function processUserTurn(opts: {
     )
   }
 
-  // Official-host safety (v4-plus)
+  // Validate every URL independently; no official URL can legitimize another URL.
   {
-    const hostBlob = `${raw} ${ocr}`.toLowerCase()
-    const mentionsOfficial =
-      /portal\.nelf\.gov\.ng|nelf\.gov\.ng|nelfund\.esupport\.ng/i.test(hostBlob)
-    const suspicious =
-      /nelfund[-.\s]?(loans?|apply|portal|student)[-.\s]?(app|site|online)?\.(com|net|org|xyz|info|ng)\b/i.test(
-        hostBlob,
-      ) ||
-      (/\b(https?:\/\/)?([\w-]+\.)+(com|net|org|xyz|info)\b/i.test(hostBlob) &&
-        /nelfund/i.test(hostBlob) &&
-        !mentionsOfficial)
-    const unofficialFile =
-      /pdfonlinefree|pdfonline|ilovepdf|smallpdf|pdf2go|iloveimg|jpg2pdf|img2pdf/i.test(hostBlob) &&
-      /(upload|send|share|convert).{0,40}(id|document|file|admission|jamb|screenshot)/i.test(hostBlob)
-    if ((suspicious || unofficialFile) && !mentionsOfficial) {
+    const unsafeUrls = assessUrls(`${raw} ${ocr}`).filter(
+      (result) => result.status === 'suspicious' || result.status === 'malformed' || result.status === 'shortened',
+    )
+    if (unsafeUrls.length) {
       return wrap(
         raw || rawIn || '[screenshot]',
         { ...opts.slots, intent: 'scam-safety', phase: 'resolve' },
         'scam-safety',
         [
           '**Use only official NELFUND channels**',
-          'That link or service is **not** a verified NELFUND channel in this guide.',
+          `A link in your message is not a verified NELFUND channel (${unsafeUrls.map((item) => item.raw).join(', ')}).`,
           'I will not treat it as official, and you should not enter NIN, BVN, OTP, or passwords there.',
           'Verified channels only:',
           '• Portal: https://portal.nelf.gov.ng/',
@@ -180,6 +175,7 @@ export async function processUserTurn(opts: {
           '• Support tickets: https://nelfund.esupport.ng/create',
           'Unverified is not the same as a proven scam, but do not share personal data off official sites.',
         ].join('\n'),
+        fallbackTrust('A URL could not be independently verified as an official NELFUND host.'),
       )
     }
   }
@@ -218,6 +214,43 @@ export async function processUserTurn(opts: {
   }
 
   if (raw) {
+    const feeDifference = calculateFeeDifference(raw)
+    if (feeDifference) {
+      return wrap(
+        raw,
+        { ...opts.slots, intent: 'school-fees', phase: 'resolve' },
+        'school-fees',
+        [
+          `**Fee comparison**`,
+          feeDifference.explanation,
+          `- School-fee amount: ${feeDifference.schoolFees.toLocaleString('en-NG')}`,
+          `- Stated NELFUND amount: ${feeDifference.nelfundAmount.toLocaleString('en-NG')}`,
+          'This is a mathematical result from the amounts you provided, not confirmation of an entitlement, payment, or final balance.',
+          'Confirm the official fee schedule and portal amount with your bursary before acting.',
+        ].join('\n'),
+        {
+          level: 'heuristic',
+          hasEvidence: false,
+          confidence: 0.75,
+          insufficientReason: 'The calculation uses user-provided amounts, not independently verified official figures.',
+          evidenceIds: [],
+        },
+      )
+    }
+    if (hasAmbiguousFeeAmounts(raw)) {
+      return wrap(
+        raw,
+        { ...opts.slots, intent: 'school-fees', phase: 'resolve' },
+        'school-fees',
+        [
+          '**I need the amounts identified clearly.**',
+          'Please state which number is the official school-fee amount and which is the NELFUND amount.',
+          'I will not guess which amount applies or calculate a balance from ambiguous figures.',
+        ].join('\n'),
+        fallbackTrust('The financial amounts are ambiguous and cannot be safely calculated.'),
+      )
+    }
+
     const knowledgeUpdate = matchKnowledgeUpdates(raw)
     if (knowledgeUpdate) {
       return wrap(
@@ -225,14 +258,22 @@ export async function processUserTurn(opts: {
         { ...opts.slots, intent: knowledgeUpdate.intent as IntentId, phase: 'resolve' },
         knowledgeUpdate.intent as IntentId,
         knowledgeUpdate.text,
-        {
-          hasEvidence: knowledgeUpdate.evidence === 'verified',
-          confidence: knowledgeUpdate.evidence === 'verified' ? 0.85 : 0.55,
-          insufficientReason:
-            knowledgeUpdate.evidence === 'verified'
-              ? null
-              : 'Some handover guidance is reported and has not been independently verified.',
-        },
+        knowledgeUpdate.evidence === 'verified'
+          ? {
+              level: 'reported',
+              hasEvidence: false,
+              confidence: 0.65,
+              insufficientReason:
+                'This is a curated official-channel statement, but it is not attached to a structured evidence record.',
+              evidenceIds: [],
+            }
+          : {
+              level: 'reported',
+              hasEvidence: false,
+              confidence: 0.55,
+              insufficientReason: 'Some handover guidance is reported and has not been independently verified.',
+              evidenceIds: [],
+            },
       )
     }
 
@@ -428,24 +469,6 @@ export async function processUserTurn(opts: {
       const result = wrap(raw || rawIn || '[screenshot]', nextSlots, bridged.intent, bridged.text)
       try {
         (result as AgentTurnResult & { pathSelection?: unknown }).pathSelection = bridged.selection
-        if (result.messages?.[1]?.answer) {
-          const a = result.messages[1].answer as { evidence?: unknown[] }
-          const eids = bridged.selection.evidence_ids || []
-          if (eids.length) {
-            (a as { evidence?: unknown }).evidence = eids.map((id: string) => ({
-              kind: 'fact',
-              id,
-              title: id,
-              body: '',
-              verification_status: 'verified',
-              scope: 'national',
-              institution_id: null,
-              source_id: 'pack',
-              last_verified: null,
-              related_video_ids: [],
-            }))
-          }
-        }
       } catch {
         /* metadata optional */
       }

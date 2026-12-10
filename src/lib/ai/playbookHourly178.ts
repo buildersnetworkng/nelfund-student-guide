@@ -28,7 +28,7 @@ export function playbookHourly178(intent: string, userText: string): string | nu
     intent === 'jamb-verification'
   ) {
     return (
-      '**JAMB on the form**\n\n' +
+      '**Invalid JAMB number format**\n\n' +
       'The portal usually asks for your **JAMB registration number** and admission details.\n' +
       '• Type the number exactly as on your JAMB slip / admission letter.\n' +
       '• If the school has not uploaded your record, JAMB alone will not unlock the form.\n' +

@@ -96,7 +96,7 @@ export interface EvidenceItem {
 export interface AnswerSource {
   id: string
   label: string
-  url: string
+  url: string | null
   official: boolean
 }
 
@@ -131,9 +131,10 @@ export interface GroundedAnswer {
   hasEvidence: boolean
   intent: IntentId
   confidence: number
+  trust?: import('./trust').TrustMetadata
   problem: string | null
   answer: string
-  whatThisMeans?: string
+  whatThisMeans?: string | null
   nextActions: string[]
   clarifyingQuestions: string[]
   evidence: EvidenceItem[]

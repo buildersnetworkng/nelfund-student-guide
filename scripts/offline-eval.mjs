@@ -9,6 +9,9 @@ import { answerQuestion } from '../src/lib/ai/answer.ts'
 import statusHandler from '../api/knowledge/status.ts'
 import { isInstitutionalLoanActionScreen, understandPortalText } from '../src/lib/ai/screenshotUnderstand.ts'
 import { formatLatestAnnouncementReply, formatLiveStatusReply } from '../src/lib/ai/processTurnOpen.ts'
+import { assessUrls } from '../src/lib/ai/urlSafety.ts'
+import { calculateFeeDifference, hasAmbiguousFeeAmounts } from '../src/lib/ai/financialReasoning.ts'
+import { normalizeTrust } from '../src/lib/ai/trust.ts'
 
 const cases = [
   ['login', 'which website do I use to continue my application', /portal\.nelf\.gov\.ng/i],
@@ -137,12 +140,132 @@ const emptyOrdinaryAnswer = answerQuestion('')
 if (
   /Screenshot could not be read reliably/.test(emptyOrdinaryAnswer.answer) ||
   emptyOrdinaryAnswer.hasEvidence ||
-  emptyOrdinaryAnswer.confidence > 0.25
+  emptyOrdinaryAnswer.confidence > 0.45
 ) {
   fail++
   fails.push('empty-ordinary-answer-not-screenshot-evidence')
   console.log('FAIL empty-ordinary-answer-not-screenshot-evidence')
 } else console.log('PASS empty-ordinary-answer-not-screenshot-evidence')
+
+const genericPlaybookTurn = await processUserTurn({
+  userText: 'How do I apply for NELFUND?',
+  slots: createInitialSlots(null),
+})
+const genericPlaybookAnswer =
+  genericPlaybookTurn.messages.find((message) => message.role === 'assistant')?.answer || null
+if (
+  !genericPlaybookAnswer ||
+  genericPlaybookAnswer.hasEvidence ||
+  genericPlaybookAnswer.confidence > 0.55 ||
+  genericPlaybookAnswer.evidence.length !== 0 ||
+  genericPlaybookAnswer.trust?.level !== 'fallback'
+) {
+  fail++
+  fails.push('generic-playbook-no-fabricated-evidence')
+  console.log('FAIL generic-playbook-no-fabricated-evidence')
+} else console.log('PASS generic-playbook-no-fabricated-evidence')
+
+const validEvidenceAnswer = answerQuestion('What is NELFUND?')
+if (
+  !validEvidenceAnswer.hasEvidence ||
+  validEvidenceAnswer.evidence.length === 0 ||
+  validEvidenceAnswer.trust?.level !== 'verified'
+) {
+  fail++
+  fails.push('valid-official-evidence-retains-trust')
+  console.log('FAIL valid-official-evidence-retains-trust')
+} else console.log('PASS valid-official-evidence-retains-trust')
+
+const missingEvidenceTrust = normalizeTrust({
+  level: 'verified',
+  hasEvidence: true,
+  confidence: 0.9,
+  insufficientReason: 'Missing evidence',
+  evidenceIds: [],
+})
+if (
+  missingEvidenceTrust.hasEvidence ||
+  missingEvidenceTrust.level !== 'fallback' ||
+  missingEvidenceTrust.confidence > 0.35
+) {
+  fail++
+  fails.push('missing-evidence-cannot-be-verified')
+  console.log('FAIL missing-evidence-cannot-be-verified')
+} else console.log('PASS missing-evidence-cannot-be-verified')
+
+const urlSecurityCases = [
+  ['mixed-official-and-lookalike', 'Use portal.nelf.gov.ng and https://nelfund-portal.com/login', 'suspicious'],
+  ['suffix-attack', 'https://portal.nelf.gov.ng.evil.example/login', 'suspicious'],
+  ['userinfo', 'https://portal.nelf.gov.ng@evil.example/login', 'suspicious'],
+  ['nonstandard-port', 'https://portal.nelf.gov.ng:8443/login', 'suspicious'],
+  ['redirect', 'https://nelf.gov.ng/?redirect=https://evil.example/login', 'suspicious'],
+  ['shortener', 'https://bit.ly/nelfund-help', 'shortened'],
+  ['punycode', 'https://xn--nelfund-portal-7gb.com/login', 'suspicious'],
+  ['malformed', 'https://[malformed', 'malformed'],
+  ['official', 'https://portal.nelf.gov.ng/auth/login', 'official'],
+]
+for (const [name, text, expected] of urlSecurityCases) {
+  const results = assessUrls(text)
+  const result =
+    name === 'mixed-official-and-lookalike'
+      ? results.find((item) => item.status === 'suspicious')
+      : results[0]
+  if (
+    result?.status !== expected ||
+    (name === 'mixed-official-and-lookalike' &&
+      !results.some((item) => item.status === 'official'))
+  ) {
+    fail++
+    fails.push(`url-security-${name}`)
+    console.log('FAIL', `url-security-${name}`)
+  } else console.log('PASS', `url-security-${name}`)
+}
+
+const mixedUrlTurn = await processUserTurn({
+  userText: 'Use portal.nelf.gov.ng and https://nelfund-portal.com/login',
+  slots: createInitialSlots(null),
+})
+const mixedUrlAnswer =
+  mixedUrlTurn.messages.find((message) => message.role === 'assistant')?.text || ''
+if (!/not a verified NELFUND channel/i.test(mixedUrlAnswer) || !/nelfund-portal\.com/i.test(mixedUrlAnswer)) {
+  fail++
+  fails.push('mixed-url-warning-survives')
+  console.log('FAIL mixed-url-warning-survives')
+} else console.log('PASS mixed-url-warning-survives')
+
+const shortfall = calculateFeeDifference(
+  'My school fees are ₦275,000 and the confirmed applicable NELFUND amount is ₦270,000.',
+)
+const surplus = calculateFeeDifference(
+  'School fees: NGN 270000. NELFUND amount: 275,000 naira. What is the difference?',
+)
+if (
+  shortfall?.direction !== 'shortfall' ||
+  shortfall.difference !== 5000 ||
+  surplus?.direction !== 'surplus' ||
+  surplus.difference !== 5000 ||
+  !hasAmbiguousFeeAmounts('The fees are 275000 and 270000; what is the balance?')
+) {
+  fail++
+  fails.push('financial-reasoning')
+  console.log('FAIL financial-reasoning')
+} else console.log('PASS financial-reasoning')
+
+const feeTurn = await processUserTurn({
+  userText:
+    'My school fees are ₦275,000 and the confirmed applicable NELFUND amount is ₦270,000. What is my balance?',
+  slots: createInitialSlots(null),
+})
+const feeAnswer = feeTurn.messages.find((message) => message.role === 'assistant')?.text || ''
+if (
+  !/₦5,000/.test(feeAnswer) ||
+  !/potential shortfall/.test(feeAnswer) ||
+  !/not confirmation of an entitlement, payment, or final balance/.test(feeAnswer)
+) {
+  fail++
+  fails.push('fee-arithmetic-answer')
+  console.log('FAIL fee-arithmetic-answer')
+} else console.log('PASS fee-arithmetic-answer')
 
 let r = await processUserTurn({ userText: 'portal shows missing information', slots: createInitialSlots(null) })
 r = await processUserTurn({ userText: 'UNILAG', slots: r.slots, history: [] })

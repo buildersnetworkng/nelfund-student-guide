@@ -6,6 +6,7 @@ import { getCurrentAcademicCycle } from '../academicCycle'
 import { PURPOSE_RE, isPurposeAsk, liveOpenRe } from './intent'
 import type { GroundedAnswer } from './types'
 import { applicationStatus } from '../data'
+import { fallbackTrust } from './trust'
 
 const SITE = 'https://nelf.gov.ng/'
 const PORTAL = 'https://portal.nelf.gov.ng/'
@@ -23,10 +24,14 @@ type LiveStatus = {
 }
 
 function emptyAnswer(partial: Partial<GroundedAnswer> & { answer: string }): GroundedAnswer {
+  const trust = fallbackTrust(
+    'Stored application-window metadata is not independently verified live status.',
+  )
   return {
-    hasEvidence: true,
+    hasEvidence: false,
     intent: 'current-information',
-    confidence: 0.9,
+    confidence: 0.35,
+    trust,
     responseMode: 'conversation',
     problem: null,
     whatThisMeans: null,
@@ -39,7 +44,7 @@ function emptyAnswer(partial: Partial<GroundedAnswer> & { answer: string }): Gro
       { id: 'site', label: 'NELFUND website', url: SITE, official: true },
     ],
     video: null,
-    insufficientReason: null,
+    insufficientReason: trust.insufficientReason,
     officialFallbackUrl: PORTAL,
     escalation: null,
     ...partial,

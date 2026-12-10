@@ -41,9 +41,9 @@ export function detectCapabilityOverride(text: string): AgentCapability | null {
   const t = text.toLowerCase()
   if (/draft|write\s*(an?\s*)?(email|message|letter)/i.test(t)) return 'email-draft'
   if (
-    /(who\s*(do\s*i|should\s*i)\s*contact|find\s*(the\s*)?(contact|email)|school.?s?\s*email)/i.test(
+    /(who\s*(do\s*i|should\s*i)\s*contact|find\s*(the\s*)?(contact|email)|school.?s?\s*email|need\s+to\s+contact)/i.test(
       t,
-    )
+    ) && !/official\s+(email|phone|number|hotline)/i.test(t)
   )
     return 'contact-lookup'
   if (/(as\s*of\s*today|latest\s*update|is\s*(nelfund|application)\s*open)/i.test(t))

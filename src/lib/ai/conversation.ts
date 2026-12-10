@@ -15,6 +15,7 @@ import { institutionAskPrompt, needsInstitutionEarly } from './supportGates'
 import type { AgentCapability, ConversationTurn, GroundedAnswer, IntentId } from './types'
 import { understandPortalText } from './screenshotUnderstand'
 import { isGreeting, greetingReply } from './greetings'
+import { normalizeTrust, type TrustMetadata } from './trust'
 
 export type ConversationPhase = 'open' | 'clarify' | 'gather' | 'act' | 'resolve'
 
@@ -118,12 +119,18 @@ function applyInstitutionToSlots(
 function lightAnswer(
   intent: IntentId,
   text: string,
-  opts?: { next?: string[]; sources?: GroundedAnswer['sources'] },
+  opts?: {
+    next?: string[]
+    sources?: GroundedAnswer['sources']
+    trust?: TrustMetadata
+  },
 ): GroundedAnswer {
+  const trust = normalizeTrust(opts?.trust)
   return {
-    hasEvidence: true,
+    hasEvidence: trust.hasEvidence,
     intent,
-    confidence: 0.85,
+    confidence: trust.confidence,
+    trust,
     responseMode: 'conversation',
     problem: null,
     answer: text,
@@ -135,7 +142,7 @@ function lightAnswer(
       { id: 'portal', label: 'NELFUND portal', url: 'https://portal.nelf.gov.ng/', official: true },
     ],
     video: null,
-    insufficientReason: null,
+    insufficientReason: trust.insufficientReason,
     officialFallbackUrl: 'https://portal.nelf.gov.ng/',
     escalation: null,
   }
@@ -250,7 +257,12 @@ function finalize(
   intent: IntentId,
   text: string,
   capability: AgentCapability,
-  opts?: { next?: string[]; sources?: GroundedAnswer['sources']; escalation?: GroundedAnswer['escalation'] },
+  opts?: {
+    next?: string[]
+    sources?: GroundedAnswer['sources']
+    escalation?: GroundedAnswer['escalation']
+    trust?: TrustMetadata
+  },
 ): AgentTurnResult {
   const answer = lightAnswer(intent, text, opts)
   if (opts?.escalation) answer.escalation = opts.escalation
@@ -510,6 +522,7 @@ async function processUserTurnInner(opts: {
         next: grounded.nextActions,
         sources: grounded.sources,
         escalation: grounded.escalation || undefined,
+        trust: grounded.trust,
       })
     }
   } catch {

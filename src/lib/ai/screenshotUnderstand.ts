@@ -156,7 +156,7 @@ export function understandPortalText(text: string): ScreenUnderstanding | null {
   const institutionalLoanAction = isInstitutionalLoanActionScreen(raw)
 
   const looksPortal =
-    /student\s*loan\s*portal|total\s*loans|pending\s*loans|approved\s*loans|session\s*registration|welcome\s*to\s*student|nelf\.gov|portal\.nelf|sign\s*in|log\s*in|create\s*account|invalid\s*jamb|missing\s*information|under\s*review|institutional\s*loans|upkeep\s*loans|school\s*loan\s*history|personal\s*history|fee\s*disputes|wallet\s*balance|in\s*wallet|reset\s*account\s*details|profile\s*completed|bank\s*verification\s*number|click\s*to\s*change\s*password|institution has not opened|cancel\s*loan|admission\s*letter\s*required|ask about nelfund|nelfund student guide/i.test(
+    /student\s*loan\s*portal|total\s*loans|pending\s*loans|approved\s*loans|session\s*registration|welcome\s*to\s*student|nelf\.gov|portal\.nelf|sign\s*in|log\s*in|create\s*account|invalid\s*jamb|jamb\s*profile\s*verification|missing\s*information|under\s*review|institutional\s*loans|upkeep\s*loans|school\s*loan\s*history|personal\s*history|fee\s*disputes|wallet\s*balance|in\s*wallet|reset\s*account\s*details|profile\s*completed|bank\s*verification\s*number|click\s*to\s*change\s*password|institution has not opened|cancel\s*loan|admission\s*letter\s*required|ask about nelfund|nelfund student guide/i.test(
       t,
     )
   if (!looksPortal && raw.length < 80 && !institutionalLoanAction) {
@@ -221,6 +221,39 @@ export function understandPortalText(text: string): ScreenUnderstanding | null {
         `Send a support message with screenshot: ${ESUPPORT}`,
       ],
     }
+
+  }
+
+  if (/invalid\s*jamb\s*(?:number|registration)|lnvalid\s*jamb|jamb\s*profile\s*verification|enter\s*jamb\s*registration/i.test(raw)) {
+    return {
+      kind: 'error',
+      hasApplied: null,
+      exactError: 'Invalid JAMB number format',
+      explanation: [
+        '**Screen:** JAMB profile verification.',
+        'The portal shows **Invalid JAMB number format**.',
+        'Enter the number exactly as shown on your JAMB profile; do not add spaces or guess a different number.',
+        'If it remains invalid, confirm the number and admission details with JAMB or your institution before contacting official support.',
+        `Portal: ${PORTAL}`,
+        `Report the problem to NELFUND support: ${ESUPPORT}`,
+      ].join('\n'),
+      nextActions: ['Re-enter the exact JAMB registration number', 'Confirm it on the JAMB profile', `Support: ${ESUPPORT}`],
+    }
+  }
+
+  if (/are\s+you\s+a\s+nigerian|nigerian\?\s*(yes|no)|citizenship/i.test(raw)) {
+    return {
+      kind: 'apply-flow',
+      hasApplied: null,
+      exactError: null,
+      explanation: [
+        '**Screen:** Citizenship / eligibility question.',
+        'Nigerian citizenship is one eligibility requirement, but it does not by itself confirm that every applicant is eligible.',
+        'You also need admission into a public tertiary institution and a matching school record for the live session.',
+        `Confirm the current requirements on ${PORTAL}.`,
+      ].join('\n'),
+      nextActions: ['Confirm citizenship and admission details', `Check current eligibility: ${PORTAL}`],
+    }
   }
 
   if (/institution has not opened|has not opened a session|session for loan applications yet/i.test(raw)) {
@@ -249,6 +282,24 @@ export function understandPortalText(text: string): ScreenUnderstanding | null {
         'Ask campus NELFUND desk',
         `Send support message with screenshot: ${ESUPPORT}`,
       ],
+    }
+
+  }
+
+  if (/missing\s*information|student\s*record\s*not\s*found|unable\s*to\s*verify/i.test(raw)) {
+    return {
+      kind: 'error',
+      hasApplied: null,
+      exactError: 'Missing information',
+      explanation: [
+        '**Screen:** Missing information / student record not found.',
+        'The portal cannot match the current student record. This may mean your institution has not uploaded or synchronized the record for this session.',
+        'Ask your campus ICT, registry, or NELFUND desk to confirm the upload and matching details.',
+        'Do not create a second account or share BVN, NIN, OTP, or passwords.',
+        `Portal: ${PORTAL}`,
+        `Support: ${ESUPPORT}`,
+      ].join('\n'),
+      nextActions: ['Confirm school record upload', 'Ask campus ICT or registry', `Support: ${ESUPPORT}`],
     }
   }
 
